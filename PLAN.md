@@ -1289,6 +1289,42 @@ Segunda ronda (2026-11-05), con los recortes 1-4 del informe del 4-nov:
 - [ ] Instalar el worker en Hepha (`scripts/hepha/`) y medir otra semana
   antes de decidir la bajada a Hobby (renovacion ~28-nov).
 
+Tercera ronda (2026-11-28), con el informe del 13-nov y la vuelta a Hobby ya
+hecha (la cuenta gasta hoy 342K peticiones y 180K invocaciones de kernelia):
+- [x] Sitemap: `revalidate` de 3600 a 86400. Medido en produccion el
+  28-nov, `sitemap.xml` pesa 2,8 MB con 4.262 URLs y llegaba con
+  `age: 3210`, o sea una regeneracion por hora: ~350 unidades de
+  escritura ISR cada una, 216K al mes, por encima del limite de 200K de
+  toda la cuenta. Con un dia quedan ~30 regeneraciones (~10K escrituras).
+  Descartado regenerarlo bajo demanda (con `ingest` cada 3 h serian
+  ~84K/mes) y partirlo en indice de sitemaps (mismos bytes si todas las
+  partes se rehacen a la vez).
+- [x] Cache de CDN en las paginas publicas dinamicas: `lib/cdn-cache.ts`
+  + `headers()` en `next.config.ts` ponen `Vercel-CDN-Cache-Control` en
+  `/` y `/en` (15 min), `/about` (6 h), `/stats` (1 h), `/privacy` (24 h)
+  y `/rss.xml` (30 min). No escribe en ISR. Antes, dos peticiones
+  seguidas a `https://kernelia.dev/` daban las dos `x-vercel-cache: MISS`:
+  13K + 6,8K + 6,7K + 2,7K invocaciones al mes se renderizaban enteras.
+  Fuera quedan `/[locale]/n/[slug]` (ISR con purga por tag), `/newsletter/*`,
+  `/admin/*` y `/api/articles` + `/api/stats` (los pide el auto-refresh
+  del feed).
+- [ ] Rate limit o bloqueo de `/sitemap.xml` para los dos UA de Chrome que
+  salen por nodos de Tor y lo piden cada hora. Es Firewall (panel de
+  Vercel, no el repo) y lo decide el operador; con `revalidate` diario el
+  dano ya esta acotado.
+- [ ] Middleware de next-intl (0,44-0,54 h/mes, 15 % de la CPU de la
+  cuenta). Acotar mas el `matcher` no da nada: ya excluye `api`, `admin`,
+  `_next`, `_vercel` y ficheros con extension, y el resto de rutas
+  necesitan resolver el locale. Ademas el middleware corre **antes** de la
+  cache de CDN, asi que sigue pagandose en cada `HIT`. La unica via real
+  es sacar el enrutado por idioma a `rewrites`/`redirects` de
+  `next.config.ts` y quitar el middleware (lo que hizo padelstats en su
+  HU-R28); es un cambio de enrutado completo y va en su propia tarea.
+- [ ] Volver a medir en el panel de Usage de vercel.com. En Hobby,
+  `vercel metrics` ya no funciona (pide Observability Plus) y
+  `vercel api /v2/usage` no expone ni la CPU activa ni las escrituras
+  ISR: esas dos solo se ven en el panel.
+
 ### Criterio de cierre Fase 9
 
 1. La home comunica el posicionamiento y ofrece Telegram y newsletter

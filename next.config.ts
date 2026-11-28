@@ -1,10 +1,16 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { cdnCacheHeaders } from "./lib/cdn-cache";
 
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Phase 9.D: the public dynamic pages are cached in Vercel's CDN, which
+  // costs no ISR writes. TTL per route and the reasoning in `lib/cdn-cache.ts`.
+  async headers() {
+    return cdnCacheHeaders();
+  },
   // Promoted out of `experimental` in Next 15.5.
   typedRoutes: true,
   // No `images.remotePatterns` on purpose. Article images are rendered
