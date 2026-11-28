@@ -6,11 +6,28 @@ import { articleEntries, sitemapSince } from "@/lib/sitemap";
 import { localeAlternates, localizedUrl } from "@/lib/site";
 
 /**
- * Regenerated at most once an hour: new articles land every 30 min and a
- * sitemap an hour stale costs nothing, while rebuilding it per crawler
- * hit would run a multi-thousand-row query each time.
+ * Regenerated at most once a day.
+ *
+ * Phase 9.D, third round: at `revalidate = 3600` this was the single
+ * biggest line in the Vercel bill. The file is 2,8 MB over 4.262 URLs
+ * (90 days of news × 2 locales, each with its hreflang map), which is
+ * ~350 ISR write units per regeneration, and two Chrome user-agents
+ * coming out of Tor exit nodes asked for it every hour: ~650
+ * regenerations a month, 216K writes, past the 200K the whole Hobby
+ * account gets (measured 2026-11-13).
+ *
+ * A day brings that to ~30 regenerations (~10K writes). On-demand
+ * revalidation on insert would be worse, not better: `ingest` runs every
+ * 3h, so it would pay those ~350 units 8 times a day (~84K/month) for a
+ * file crawlers read a couple of times a day. Splitting it into a sitemap
+ * index wouldn't help either while every shard is rebuilt at once — the
+ * bytes, and so the write units, are the same — so it stays one file
+ * until the 90-day window itself outgrows the 50K-URL / 50 MB limits.
+ *
+ * Crawlers see a sitemap at most a day old; the articles in it are linked
+ * from the home and the RSS feed, which are fresher.
  */
-export const revalidate = 3600;
+export const revalidate = 86_400;
 
 const log = createLogger("sitemap");
 

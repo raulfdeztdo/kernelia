@@ -148,7 +148,23 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
     (`revalidateArticlePage`). Toda mutacion de visibilidad fuera de
     `runClassify` y de las rutas admin (scripts manuales, borrados del
     cleanup) debe llamarla o aceptar hasta 7 dias de pagina desfasada.
-  - El sitemap solo lista los ultimos `SITEMAP_WINDOW_DAYS` (90) dias.
+  - El sitemap solo lista los ultimos `SITEMAP_WINDOW_DAYS` (90) dias y se
+    regenera una vez al dia (`revalidate` en `app/sitemap.ts`). Pesa 2,8 MB,
+    asi que cada regeneracion cuesta ~350 unidades de escritura ISR: subir
+    esa frecuencia o regenerarlo bajo demanda sale mas caro que servirlo
+    con un dia de antiguedad.
+  - Paginas publicas dinamicas: se cachean en la CDN de Vercel con
+    `Vercel-CDN-Cache-Control` (`lib/cdn-cache.ts`, aplicado desde
+    `headers()` en `next.config.ts`). La cabecera manda sobre el
+    `Cache-Control: private, no-store` de Next, no llega al navegador y
+    **no escribe en ISR**: un `HIT` cuesta una peticion de CDN en vez de
+    un render, y cada despliegue empieza con la cache vacia. El TTL va
+    por ruta, segun cada cuanto cambia el dato de verdad, y se justifica
+    en ese fichero. No entra ahi nada que dependa de cookie o token, ni
+    lo que ya es ISR con purga por tag (`/[locale]/n/[slug]`), ni
+    `/api/articles` y `/api/stats`, que responden al auto-refresh del feed.
+    El middleware de next-intl corre antes de la CDN, asi que su CPU se
+    paga igual en cada `HIT`.
   - Trabajo programado que no necesita Vercel va al worker de Hepha
     (`scripts/worker.ts`, lanzado por `scripts/hepha/kernelia-worker.sh`,
     corre con `tsx --tsconfig tsconfig.worker.json`): hoy `ingest` y

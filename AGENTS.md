@@ -114,6 +114,7 @@ backend-agent  ⟂  frontend-agent     ← parallel where possible
 | `lib/ai/` | LLM client (provider-agnostic), prompts, Zod schemas, `classifyArticle`, `runClassify`. |
 | `lib/ingest/` | RSS parser, dedupe, normalisation. |
 | `lib/og/` | Social card (`card.tsx`, shared by `/api/og` and the Hepha worker), Supabase Storage client and the `og-cards` job. |
+| `lib/cdn-cache.ts` | Per-route Vercel CDN TTLs (`Vercel-CDN-Cache-Control`), applied from `headers()` in `next.config.ts`. Caches the dynamic public pages without any ISR write. |
 | `scripts/worker.ts`, `scripts/hepha/` | Hepha worker (`ingest`, `og-cards`) and its cron wrapper, crontab and env example. Runs with `tsx --tsconfig tsconfig.worker.json`. |
 | `lib/broadcast/` | Auto-publication to Mastodon + Bluesky + Telegram. Per-platform clients + orchestrator + text formatter. Server-only. |
 | `lib/auth/` | Password hashing (bcrypt), password-reset tokens, HMAC-signed session cookie, in-memory rate-limit. Server-only. |
