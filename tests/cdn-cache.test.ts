@@ -19,9 +19,16 @@ describe("cdnCacheRules", () => {
       expect(sources).toContain(en);
       expect(ttlOf(path)).toBe(ttlOf(en));
     }
-    // The feed takes its locale as `?lang=`, part of the CDN cache key.
+    // The feed takes its locale as `?lang=`, part of the edge cache key.
     expect(sources).toContain("/rss.xml");
     expect(sources).not.toContain("/en/rss.xml");
+  });
+
+  it("leaves out the sitemap, which cannot take the header from here", () => {
+    // `headers()` does not reach the sitemap metadata route once it is
+    // served from the prerender cache (measured on Next 15.5.18). Its edge
+    // TTL is a Cloudflare cache rule instead; see `lib/cdn-cache.ts`.
+    expect(sources).not.toContain("/sitemap.xml");
   });
 
   it("leaves out what must not be cached by URL alone", () => {
@@ -46,7 +53,7 @@ describe("cdnCacheRules", () => {
 });
 
 describe("cdnCacheHeaders", () => {
-  it("emits one Vercel-only cache header per route", () => {
+  it("emits one CDN-only cache header per route", () => {
     const entries = cdnCacheHeaders();
     expect(entries).toHaveLength(cdnCacheRules().length);
     for (const entry of entries) {
@@ -54,7 +61,10 @@ describe("cdnCacheHeaders", () => {
         { key: CDN_CACHE_HEADER, value: cdnCacheValue(ttlOf(entry.source) ?? 0) },
       ]);
     }
-    // Browsers never see this one; `Cache-Control` stays Next's business.
-    expect(CDN_CACHE_HEADER).toBe("Vercel-CDN-Cache-Control");
+    // Vendor-neutral on purpose (phase 9.E): Cloudflare, Fastly, Akamai
+    // and Vercel all read this name, and browsers read none of it —
+    // `Cache-Control` stays Next's business.
+    expect(CDN_CACHE_HEADER).toBe("CDN-Cache-Control");
+    expect(CDN_CACHE_HEADER).not.toMatch(/vercel|cloudflare/i);
   });
 });

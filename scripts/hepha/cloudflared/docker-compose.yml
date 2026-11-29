@@ -1,0 +1,51 @@
+# Cloudflare Tunnel on Hepha (phase 9.E). Lives at
+# `~/services/cloudflared/docker-compose.yml`, beside `config.yml` and the
+# `<TUNNEL_UUID>.json` credentials that `cloudflared tunnel create` writes.
+#
+# One tunnel for every self-hosted site on this Pi: kernelia today,
+# padelstats next. Adding a site is an ingress rule in `config.yml` plus a
+# `tunnel route dns`, not a second connector. See `config.yml.example` in
+# the repo for the setup commands and why this is a container rather than an
+# apt package.
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    restart: unless-stopped
+    # The whole point: the sites bind `127.0.0.1` so nothing on the LAN can
+    # reach them, and only a process in the host's network namespace can
+    # proxy to them. It does NOT open any port — `cloudflared` dials out.
+    network_mode: host
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    # The image runs as `nonroot` (65532), which cannot read a 0600 config or
+    # credentials file owned by the operator — and those two must STAY 0600.
+    # This Pi hosts GitHub Actions runners that execute workflow code, so a
+    # world-readable tunnel credential would hand that code the tunnel.
+    # Running as the operator's own uid is what keeps the files locked down
+    # without a chown or a sudo; cloudflared needs no privilege (it only
+    # dials out, and its metrics port is above 1024).
+    user: "${CLOUDFLARED_UID:-1000}:${CLOUDFLARED_GID:-1000}"
+    volumes:
+      # `.` is this compose file's own directory, which is where `config.yml`
+      # and the credentials JSON live. NOT `~/services/cloudflared`: Compose
+      # does not expand `~` and would silently mount a directory literally
+      # named `~`. Read-only, so the container cannot rewrite its own ingress
+      # rules or its credentials.
+      - .:/etc/cloudflared:ro
+    healthcheck:
+      # The image is distroless — no shell, no wget, no curl — so this only
+      # proves the binary still runs, not that the tunnel is connected. The
+      # `metrics: 127.0.0.1:20241` endpoint in config.yml serves `/ready` for
+      # that, reachable from the host (`curl 127.0.0.1:20241/ready`), and the
+      # thing that really tells the operator the site is up is the Uptime
+      # Kuma monitor on `https://kernelia.dev/api/health`.
+      test: ["CMD", "cloudflared", "--version"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

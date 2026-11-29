@@ -1,0 +1,27 @@
+# Keep the build context small and secrets out of the image.
+#
+# Deliberately conservative: `next build` also runs ESLint and tsc over the
+# project, so anything the lint or type pass can reach (tests, eslint
+# plugins, config) stays in the context. Only what the build can never
+# need, or must never be baked in, is listed here.
+
+# Runtime config is handed to the container by `docker-compose.yml`
+# (`env_file`), never copied into the image.
+.env
+.env.*
+!.env.example
+
+node_modules
+.next
+.git
+.vercel
+.DS_Store
+
+# Build artefacts of the test suites.
+playwright-report
+test-results
+coverage
+
+# Quota reports kept out of git; they have no business in an image.
+informe-*.md
+BRIEF-*.md

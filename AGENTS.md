@@ -35,13 +35,24 @@ Production: <https://kernelia.dev>
 - **Hepha worker:** since phase 9.D, `ingest` and the social cards (`og-cards`) run on the
   operator's Raspberry Pi (`scripts/worker.ts`, scheduled by `scripts/hepha/`), not on
   Vercel. Cards are pre-rendered into the public Supabase Storage bucket `og-cards`.
-- **Cron:** GitHub Actions hits `/api/cron/{classify,broadcast,newsletter,cleanup}` (`ingest` only on manual dispatch)
-  with `CRON_SECRET`. The `schedule:` entries are a request, not a guarantee — GitHub
+- **Cron:** the real clock is Hepha's crontab, which calls
+  `/api/cron/{classify,broadcast,digest}` over `http://127.0.0.1:3003` with
+  `CRON_SECRET`. GitHub Actions is the degraded safety net and hits
+  `/api/cron/{classify,broadcast,newsletter,cleanup}` on the public URL
+  (`ingest` only on manual dispatch). The `schedule:` entries are a request, not a guarantee — GitHub
   deprioritises low-activity repos and served only ~13% of the classify ticks through
   Sep-2026. Each delivered run therefore LOOPS over its endpoint
   (`.github/scripts/cron-call.sh`) instead of making one call. Don't "simplify" that
   back to a single curl; read the header of `.github/workflows/cron.yml` first.
-- **Hosting:** Vercel Hobby (60s function cap). Free-tier across the board.
+- **Hosting:** **Hepha**, self-hosted (phase 9.E). The site runs as an arm64
+  container on the operator's Raspberry Pi 4 behind a Cloudflare Tunnel; the
+  edge cache and the bot rules live in Cloudflare. Vercel is gone: on
+  2026-11-29 it paused the whole Hobby account at 125% of its 4 included CPU
+  hours, the quota belonged to the account and was shared with padelstats,
+  and the operator chose not to pay for Pro. Deploy is manual
+  (`scripts/hepha/kernelia-site.sh deploy`), not a push to `main`. Runbook:
+  `context-docs/self-hosting.md`. Free-tier (or free, full stop) across the
+  board.
 
 Full stack rationale and folder conventions in `context-docs/coding-principles.md`.
 
@@ -114,7 +125,11 @@ backend-agent  ⟂  frontend-agent     ← parallel where possible
 | `lib/ai/` | LLM client (provider-agnostic), prompts, Zod schemas, `classifyArticle`, `runClassify`. |
 | `lib/ingest/` | RSS parser, dedupe, normalisation. |
 | `lib/og/` | Social card (`card.tsx`, shared by `/api/og` and the Hepha worker), Supabase Storage client and the `og-cards` job. |
-| `lib/cdn-cache.ts` | Per-route Vercel CDN TTLs (`Vercel-CDN-Cache-Control`), applied from `headers()` in `next.config.ts`. Caches the dynamic public pages without any ISR write. |
+| `lib/cdn-cache.ts` | Per-route edge TTLs (`CDN-Cache-Control`, the vendor-neutral header), applied from `headers()` in `next.config.ts`. Caches the dynamic public pages without any ISR write. Cloudflare also needs a Cache Rule to make HTML cacheable — see `context-docs/self-hosting.md`. |
+| `Dockerfile`, `docker-compose.yml` | The production container (phase 9.E): `output: "standalone"` on `node:22-alpine`, arm64, ISR cache on a named volume. |
+| `scripts/hepha/kernelia-site.sh` | Deploy the site to Hepha from the operator's Mac: build / push / up / status / logs / rollback. |
+| `scripts/hepha/cloudflared/` | Cloudflare Tunnel config template, shared by every self-hosted site on the Pi. |
+| `scripts/hepha/cloudflare/apply-rules.ts` | Pushes the Cloudflare cache and WAF rules, deriving the cached paths from `cdnCacheRules()` and the blocked bots from `BLOCKED_BOTS` so the lists cannot drift. Idempotent. |
 | `scripts/worker.ts`, `scripts/hepha/` | Hepha worker (`ingest`, `og-cards`) and its cron wrapper, crontab and env example. Runs with `tsx --tsconfig tsconfig.worker.json`. |
 | `lib/broadcast/` | Auto-publication to Mastodon + Bluesky + Telegram. Per-platform clients + orchestrator + text formatter. Server-only. |
 | `lib/auth/` | Password hashing (bcrypt), password-reset tokens, HMAC-signed session cookie, in-memory rate-limit. Server-only. |
@@ -123,7 +138,7 @@ backend-agent  ⟂  frontend-agent     ← parallel where possible
 | `db/` | Drizzle schema, migrations, queries. `db/queries/*` is the only DB surface. |
 | `db/queries/` | All SQL-touching code. UI imports from here, never from `db/index.ts`. |
 | `messages/` | `es.json`, `en.json` — every UI string of the public site. |
-| `context-docs/` | Canonical rules (this is the source of truth, not the README). |
+| `context-docs/` | Canonical rules (this is the source of truth, not the README). `self-hosting.md` is the runbook for Hepha + Cloudflare. |
 | `.agents/` | Full agent contracts (verbose, human-oriented). |
 | `.opencode/agent/` | opencode-native subagent definitions (thin shims that point back to `.agents/`). |
 | `.agents/skills/` | Reusable skill modules referenced by agent frontmatter. |

@@ -21,7 +21,13 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "pnpm build && pnpm start",
+    // `start:standalone`, not `start`: since phase 9.E the production build
+    // is `output: "standalone"` and `next start` prints
+    // `"next start" does not work with "output: standalone"`. It happens to
+    // still serve, but the e2e suite should exercise the same `server.js`
+    // the container runs, including the hand-copied `public/` and
+    // `.next/static` that standalone does not place itself.
+    command: "pnpm build && pnpm start:standalone",
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

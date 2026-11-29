@@ -1,0 +1,61 @@
+# Kernelia on Hepha (phase 9.E). Lives on the Pi at
+# `~/services/kernelia/docker-compose.yml`, following the convention in
+# Hepha's own AGENTS.md (`~/services/<name>/`). Deployed by
+# `scripts/hepha/kernelia-site.sh`, which also writes the image tag.
+#
+# The image is NOT built here: it is built on the operator's Mac (arm64,
+# same as the Pi) and loaded with `docker load`. Building on a Pi 4 takes
+# tens of minutes and competes with 20-odd other containers for 8 GB.
+#
+# Runbook, Cloudflare rules and the quota history: the repo's
+# `context-docs/self-hosting.md`.
+
+services:
+  kernelia:
+    image: ${KERNELIA_IMAGE:-kernelia:latest}
+    container_name: kernelia
+    restart: unless-stopped
+    # Bound to loopback on purpose: the only way in from outside is the
+    # Cloudflare Tunnel, which runs on this same host. Nothing is exposed
+    # to the LAN and the Movistar router needs no port forwarding.
+    # 3003 because 3000 (gitea), 3001 (uptime-kuma), 3002 (grafana) and
+    # 3100 (meus-cartos) are already taken on this Pi.
+    ports:
+      - "127.0.0.1:${KERNELIA_PORT:-3003}:3000"
+    env_file:
+      - .env
+    environment:
+      # Overridden here rather than in `.env` so the two that the container
+      # itself decides can't drift: the app always listens on 3000 inside
+      # the network namespace, and it is always production.
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    volumes:
+      # The DATA half of Next's incremental cache (`unstable_cache` /
+      # `fetch`), which is build-independent and therefore safe to keep
+      # across images: a redeploy re-renders an article page without going
+      # back to Supabase for it. The RENDERED pages of an ISR route live in
+      # `.next/server/app/**`, inside the build itself, and cannot be a
+      # volume without shadowing the compiled server — see the Dockerfile.
+      - kernelia-next-cache:/app/.next/cache
+    healthcheck:
+      # `/api/health` is 200 only when the Supabase ping succeeds, so this
+      # also catches a dead DB, not just a dead process.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 60s
+      timeout: 10s
+      start_period: 40s
+      retries: 3
+    # A Pi 4 with ~20 other containers. Next's own in-memory cache is
+    # 50 MB; 1 GB leaves room for the render workers without letting a
+    # runaway page push the rest of the box into swap.
+    mem_limit: 1g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  kernelia-next-cache:
