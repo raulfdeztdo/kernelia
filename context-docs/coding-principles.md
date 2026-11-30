@@ -7,7 +7,9 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
 - Modo: `greenfield`.
 - Tipo: aplicacion web publica, sin auth, agregador de noticias IA con clasificacion automatica.
 - Restricciones:
-  - Coste objetivo: free tier (Vercel Hobby, Supabase Free, Groq free).
+  - Coste objetivo: 0 EUR. Desde la Fase 9.E el sitio se autoaloja en
+    Hepha (Raspberry Pi del operador) detras de Cloudflare Tunnel;
+    Supabase Free y Groq free siguen igual. Vercel queda fuera.
   - Bilingue ES/EN desde el dia 1.
   - SEO-friendly (RSC + metadata por locale).
 
@@ -63,7 +65,8 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
 ## 3. Stack principal
 
 - Lenguaje: **TypeScript** estricto (`"strict": true`, `noUncheckedIndexedAccess: true`).
-- Runtime: Node 22 LTS (Vercel default).
+- Runtime: Node 22 LTS. En produccion, `node:22-alpine` dentro de un
+  contenedor arm64 (`Dockerfile`, `output: "standalone"`).
 - Framework: **Next.js 15** App Router.
 - Package manager: **pnpm**.
 - Build: Next.js builtin. Lint: ESLint (config Next) + Prettier.
@@ -132,15 +135,24 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
     Las respuestas constantes — tanto el endpoint de forgot-password como
     el de login no revelan si el email existe (anti-enumeracion).
 - Rate limit en endpoints de busqueda si llegan a publico (no urgente).
-- **Coste en Vercel Hobby (Fase 9.D):** la cuota (CPU activa, escrituras
-  ISR, transferencia) es de la cuenta y la comparte padelstats; si se
-  agota, Vercel pausa los dos proyectos. Casi todo el trafico es de bots.
+- **Coste de servir el sitio (Fases 9.D y 9.E):** el 29-nov-2026 Vercel
+  pauso la cuenta Hobby entera al 125 % de sus 4 h de CPU activa. La cuota
+  era DE LA CUENTA y la compartia padelstats, asi que los dos sitios
+  devolvieron `402` y no se despausaban hasta el 28-dic sin pagar Pro. El
+  operador decidio no pagarlo: el sitio se autoaloja en Hepha desde la
+  Fase 9.E (runbook en `context-docs/self-hosting.md`). Kernelia tiene ~5
+  visitas humanas al dia; casi todo su trafico es de bots, y ahora el
+  ancho de banda que gastan sale de la subida domestica del operador, no
+  de la cuota de una CDN. Las reglas de abajo importan mas, no menos.
   - Las tarjetas OG renderizadas (`/api/og`) solo existen para noticias de
     ≤ `OG_CARD_MAX_AGE_DAYS`; el resto usa `public/og/default-<locale>.png`.
   - Los bots SEO y scrapers sin retorno se listan en `lib/robots.ts`
-    (`robots.txt`). Los que lo ignoran se cortan con una regla de Vercel
-    Firewall por user-agent, que se gestiona en el panel y no esta en el
-    repo. Mantener ambas listas sincronizadas.
+    (`robots.txt`). Los que lo ignoran se cortan con una regla WAF de
+    Cloudflare por user-agent. Esa regla **si** sale del repo: la empuja
+    `scripts/hepha/cloudflare/apply-rules.ts`, que lee `BLOCKED_BOTS` de
+    `lib/robots.ts` y las rutas cacheadas de `cdnCacheRules()`, de modo que
+    las dos listas no pueden desincronizarse. En el plan Free de Cloudflare
+    no hay regex, asi que la lista va con `contains` encadenados por `or`.
   - Paginas ISR: Next las vuelve a renderizar con el `revalidate` mas
     corto entre el segment config y cada `unstable_cache` que leen. Un
     cache de datos con TTL corto acorta la pagina entera. Las paginas
@@ -150,33 +162,64 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
     cleanup) debe llamarla o aceptar hasta 7 dias de pagina desfasada.
   - El sitemap solo lista los ultimos `SITEMAP_WINDOW_DAYS` (90) dias y se
     regenera una vez al dia (`revalidate` en `app/sitemap.ts`). Pesa 2,8 MB,
-    asi que cada regeneracion cuesta ~350 unidades de escritura ISR: subir
-    esa frecuencia o regenerarlo bajo demanda sale mas caro que servirlo
-    con un dia de antiguedad.
-  - Paginas publicas dinamicas: se cachean en la CDN de Vercel con
-    `Vercel-CDN-Cache-Control` (`lib/cdn-cache.ts`, aplicado desde
-    `headers()` en `next.config.ts`). La cabecera manda sobre el
-    `Cache-Control: private, no-store` de Next, no llega al navegador y
-    **no escribe en ISR**: un `HIT` cuesta una peticion de CDN en vez de
-    un render, y cada despliegue empieza con la cache vacia. El TTL va
-    por ruta, segun cada cuanto cambia el dato de verdad, y se justifica
-    en ese fichero. No entra ahi nada que dependa de cookie o token, ni
-    lo que ya es ISR con purga por tag (`/[locale]/n/[slug]`), ni
+    asi que regenerarlo mas a menudo o bajo demanda sale mas caro que
+    servirlo con un dia de antiguedad. Su TTL de borde **no** puede salir de
+    `lib/cdn-cache.ts`: `headers()` no alcanza la ruta de metadata del
+    sitemap cuando se sirve desde la cache de prerender (medido en Next
+    15.5.18). Va como Cache Rule propia de Cloudflare con TTL explicito de
+    1 dia; ver `context-docs/self-hosting.md`.
+  - Paginas publicas dinamicas: se cachean en el borde con
+    `CDN-Cache-Control` (`lib/cdn-cache.ts`, aplicado desde `headers()` en
+    `next.config.ts`). El nombre es el estandar, sin marca: lo leen
+    Cloudflare, Fastly, Akamai y Vercel, y ninguno de los tres ultimos
+    exige tocar este fichero. Manda sobre el `Cache-Control: private,
+    no-store` de Next, no llega al navegador y **no escribe en ISR**: un
+    `HIT` cuesta una peticion de borde en vez de un render. El TTL va por
+    ruta, segun cada cuanto cambia el dato de verdad, y se justifica en
+    ese fichero. No entra ahi nada que dependa de cookie o token, ni lo
+    que ya es ISR con purga por tag (`/[locale]/n/[slug]`), ni
     `/api/articles` y `/api/stats`, que responden al auto-refresh del feed.
-    El middleware de next-intl corre antes de la CDN, asi que su CPU se
-    paga igual en cada `HIT`.
-  - Trabajo programado que no necesita Vercel va al worker de Hepha
-    (`scripts/worker.ts`, lanzado por `scripts/hepha/kernelia-worker.sh`,
-    corre con `tsx --tsconfig tsconfig.worker.json`): hoy `ingest` y
-    `og-cards`. El codigo que comparte con Vercel vive en `lib/`, recibe
-    strings ya traducidos y no importa `next/*`, salvo `next/og`, que
-    funciona en Node puro.
+    **La cabecera sola no basta en Cloudflare:** el HTML no es cacheable
+    por defecto, asi que hace falta una Cache Rule que marque esas rutas
+    como elegibles con Edge TTL «respect origin». Esa regla y la de bypass
+    de `/api/*`, `/admin/*` y `/newsletter/*` estan en
+    `context-docs/self-hosting.md`, y su lista de rutas tiene que seguir a
+    `cdnCacheRules()`.
+  - Trabajo programado que no necesita el servidor web va al worker de
+    Hepha (`scripts/worker.ts`, lanzado por
+    `scripts/hepha/kernelia-worker.sh`, corre con
+    `tsx --tsconfig tsconfig.worker.json`): hoy `ingest` y `og-cards`. El
+    codigo que comparte con la app vive en `lib/`, recibe strings ya
+    traducidos y no importa `next/*`, salvo `next/og`, que funciona en
+    Node puro. Sigue siendo un proceso aparte del contenedor del sitio, y
+    por eso usa la DB y no HTTP.
   - Las tarjetas OG de noticias de ≤ 7 dias se sirven desde el bucket
     publico `og-cards` de Supabase Storage. Solo el worker escribe en el,
     con `SUPABASE_SERVICE_ROLE`.
-  - Antes de abrir una ruta publica indexable, estimar su coste:
-    URLs × renders al mes × CPU por render, y escrituras ISR ≈ KB por
-    render / 8.
+  - Antes de abrir una ruta publica indexable, estimar su coste: URLs ×
+    peticiones al mes × (CPU por render + bytes servidos). En la Pi el
+    limite ya no es una factura sino 8 GB de RAM compartidos con ~20
+    contenedores y una subida domestica.
+  - **Un solo proceso.** La cache incremental de Next va a disco local y
+    eso basta porque hay un contenedor. Si algun dia hay dos replicas hace
+    falta un `cacheHandler` compartido: sin el, cada replica tendria su
+    propia cache y una purga por tag solo alcanzaria a una.
+  - La cache incremental son **dos arboles** (verificado en Next 15.5.18):
+    los DATOS (`unstable_cache`/`fetch`) van a `.next/cache/fetch-cache`,
+    con clave por hash de argumentos e independientes del build, y las
+    paginas ISR **renderizadas** van a `.next/server/app/**`, al lado de
+    los bundles compilados. Solo el primero puede ser un volumen; el
+    segundo *es* el build. Por eso un redeploy no vuelve a la DB pero si
+    vuelve a renderizar cada pagina de articulo una vez. No anadir un
+    segundo volumen: taparia el codigo compilado.
+  - **Las paginas de articulo en espanol no se sirven de ISR** en
+    self-host: con `localePrefix: "as-needed"` el espanol vive en
+    `/n/<slug>` y el middleware de next-intl lo reescribe, y la cache
+    incremental no sirve rutas reescritas por middleware. `/en/n/<slug>`
+    si. El arreglo es sacar el enrutado por idioma a `rewrites` de
+    `next.config.ts` y quitar el middleware (tarea propia en `PLAN.md`), no
+    ponerle TTL de borde fijo a esa ruta, que sobreviviria a la purga por
+    tag. Detalle y medidas en `context-docs/self-hosting.md`.
 
 ## 9. CI/CD
 
@@ -187,8 +230,16 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
   - `pnpm test`
   - `pnpm build`
 - CI: GitHub Actions sobre cada PR (lint + typecheck + test + build).
-- Deploy: Vercel auto-deploy de `main`. Previews por PR.
-- Cron: el reloj es Hepha. `~/scripts/kernelia-cron.sh` llama a `/api/cron/*` con `CRON_SECRET` (classify, broadcast, digest), y el worker de Hepha ejecuta `ingest` y `og-cards` sin pasar por Vercel. GitHub Actions (`cron.yml`) es la red de seguridad.
+- Deploy: **manual, a Hepha** (Fase 9.E). `scripts/hepha/kernelia-site.sh
+  deploy` construye la imagen arm64 en el Mac del operador, la pasa por SSH
+  y hace `docker compose up -d` en la Pi. No hay auto-deploy de `main` ni
+  previews por PR: un merge no publica nada por si solo. Pasos, rollback y
+  verificacion en `context-docs/self-hosting.md`.
+- Cron: el reloj es Hepha. `~/scripts/kernelia-cron.sh` llama a `/api/cron/*`
+  con `CRON_SECRET` por `http://127.0.0.1:3003` (classify, broadcast,
+  digest), y el worker de Hepha ejecuta `ingest` y `og-cards` contra la DB.
+  GitHub Actions (`cron.yml`) sigue siendo la red de seguridad, contra la
+  URL publica.
 - Release: tag `vX.Y.Z` cuando se promueva una version notable (ver `PLAN.md`).
 
 ## 10. Regla de calidad

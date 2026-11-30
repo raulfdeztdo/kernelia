@@ -1325,6 +1325,156 @@ hecha (la cuenta gasta hoy 342K peticiones y 180K invocaciones de kernelia):
   `vercel api /v2/usage` no expone ni la CPU activa ni las escrituras
   ISR: esas dos solo se ven en el panel.
 
+Cuarta ronda — **Fase 9.E: fuera de Vercel** (2026-11-29). El 29-nov Vercel
+pauso la cuenta Hobby `raulfdeztdos-projects` al 125 % de sus 4 h de CPU
+activa incluidas. La cuota era DE LA CUENTA y la compartia padelstats: los
+dos sitios devolvian `402 DEPLOYMENT_DISABLED` y no se despausaban hasta el
+28-dic-2026 salvo pagando Pro. El operador decidio no pagarlo (proyectos de
+hobby, no dan dinero), asi que el sitio pasa a autoalojarse en Hepha detras
+de Cloudflare Tunnel. Coste: 0 EUR. Runbook completo, reglas de Cloudflare y
+verificacion en `context-docs/self-hosting.md`.
+
+- [x] `output: "standalone"` en `next.config.ts`, `Dockerfile` multi-stage
+  (`node:22-alpine`, pnpm por corepack) y `docker-compose.yml`. La imagen se
+  construye en el Mac del operador, que es arm64 igual que la Pi: nativa en
+  los dos extremos, sin emulacion. Construir en la Pi 4, con ~20
+  contenedores ya en marcha, son decenas de minutos.
+- [x] `scripts/hepha/kernelia-site.sh`: `build` / `push` (`docker save | ssh
+  docker load`) / `up` / `deploy` / `status` / `logs` / `rollback`. Una
+  etiqueta por commit y el tag desplegado en `~/services/kernelia/.image-tag`
+  en la Pi, no dentro del compose, para que la Pi pueda volver de un reinicio
+  sola y el rollback solo tenga que restaurar un fichero.
+- [x] ISR en disco local, con volumen con nombre en `/app/.next/cache`: un
+  redeploy no vacia la cache ni vuelve a renderizar las paginas de articulo
+  (TTL de 7 dias con purga por tag). Un solo proceso, asi que la cache de
+  ficheros por defecto de Next basta y no hace falta `cacheHandler`.
+- [x] La cabecera de cache de borde deja de llevar marca:
+  `Vercel-CDN-Cache-Control` pasa a `CDN-Cache-Control` (estandar; lo leen
+  Cloudflare, Fastly, Akamai y Vercel). Mismos TTL por ruta.
+- [x] Medido al pasar: `headers()` de `next.config.ts` **no** alcanza la ruta
+  de metadata `/sitemap.xml` cuando se sirve desde la cache de prerender. En
+  Next 15.5.18 contra `next start`, `/privacy` (pagina) y `/rss.xml` (route
+  handler) si llevan la cabecera; `/sitemap.xml` responde
+  `x-nextjs-cache: HIT` con solo `cache-control: public, max-age=0,
+  must-revalidate`. Por eso su TTL de 1 dia va como Cache Rule propia de
+  Cloudflare con «ignore origin», no en `lib/cdn-cache.ts`: ahi seria una
+  regla que no hace nada. Eso, mas la regla WAF del sitemap, es lo que deja
+  de servir 2,8 MB por hora a los dos rastreadores de Tor, que ahora
+  saldrian de la subida domestica del operador.
+- [x] `scripts/hepha/cloudflared/config.yml.example`: un solo tunel para todo
+  lo autoalojado, una regla de ingress por hostname, `127.0.0.1:3003` para
+  kernelia y 3004 reservado para padelstats. Sin puertos abiertos en el
+  router: `cloudflared` sale hacia fuera y el contenedor escucha solo en
+  loopback.
+- [ ] **Accion del operador, bloqueante:** cuenta de Cloudflare (Free), zona
+  `kernelia.dev` y cambio de nameservers. El dominio esta registrado en
+  **DonDominio** (`Soluciones Corporativas IP, SLU`, por RDAP el 30-nov;
+  caduca el 14-may-2027) y hoy resuelve por Vercel DNS
+  (`ns1/ns2.vercel-dns.com`). El registro DNS de un tunel es un CNAME a
+  `<uuid>.cfargotunnel.com`, que no resuelve en ningun otro sitio.
+- [x] Inventariados los registros DNS que **no** se pueden perder al mover la
+  zona (leidos de Vercel DNS el 30-nov, tabla completa en
+  `context-docs/self-hosting.md`): son **seis y los seis son correo** — el MX
+  y el SPF del buzon de DonDominio, su DKIM (`dddk._domainkey`), y los tres de
+  Resend (`resend._domainkey`, y el TXT y el MX de `send`). Perder cualquiera
+  rompe o el buzon del operador o el email de restablecimiento de contrasena,
+  y un registro de correo que desaparece no se ve como una pagina rota. Los
+  dos `ALIAS` a `cname.vercel-dns-017.com` (apex y `*`) **no** se llevan: son
+  propios de Vercel y el tunel los sustituye; la zona no necesita wildcard.
+  Los tres CAA (`pki.goog`, `sectigo.com`, `letsencrypt.org`) son defaults de
+  Vercel y tampoco se importan; si se recrean, hay que conservar `pki.goog` y
+  `letsencrypt.org` o el Universal SSL de Cloudflare no puede emitir.
+- [x] Cache Rules de Cloudflare (3) y reglas WAF (3), aplicadas el 30-nov por
+  API. El plan Free da 10 y 5, frente a las 3 de Vercel Hobby, asi que por
+  primera vez entra tambien la regla del sitemap que quedo pendiente en la
+  tercera ronda. Sin regex en Free: la lista de bots de `lib/robots.ts` va con
+  `contains` encadenados. La regla de las paginas publicas usa
+  `edge_ttl.mode: "bypass_by_default"`, no `respect_origin`: si alguna ruta
+  deja de emitir `CDN-Cache-Control`, cae a no cachear en vez de a los
+  defaults de Cloudflare.
+- [x] Zona `kernelia.dev` creada (Free, `pending` hasta mover los NS), los
+  seis registros de correo recreados desde lo que devolvio `dig` contra
+  `ns1.vercel-dns.com`, tunel `hepha` creado como **locally-managed**
+  (`config_src: "local"`, asi manda el `config.yml` del repo y no un
+  formulario del panel) y `kernelia.dev` + `www` como CNAME **proxied** al
+  tunel. Los tres CAA de Vercel **no** se copiaron a proposito: son defaults
+  suyos, no una politica del operador, y un CAA que omita la CA que elija
+  Cloudflare bloquea la emision de certificado en silencio.
+- [x] Dos ajustes de zona cambiados: **Always Use HTTPS `on`** (sin el, el
+  borde responderia HTTP plano en el 80) y **TLS minimo `1.2`** (estaba en
+  `1.0`). `ssl` ya venia en `full`, que es lo correcto con origen por tunel.
+- [x] `cloudflared` levantado en la Pi (`~/services/cloudflared`), 4
+  conexiones registradas contra Madrid. Corre con el uid del operador
+  (`user: "1000:1000"` en su compose) porque la imagen va como `nonroot`
+  (65532) y no podia leer un `config.yml` ni unas credenciales 0600; esos dos
+  ficheros tienen que seguir en 0600 porque esta Pi hospeda runners de GitHub
+  Actions que ejecutan codigo de workflows.
+- [ ] `KERNELIA_URL=http://127.0.0.1:3003` en `~/scripts/kernelia-cron.env`.
+  Los crons del reloj (classify, broadcast, digest) entran por loopback: no
+  salen de la Pi, no los puede frenar una regla WAF y `/api/cron/*` no
+  necesita ser alcanzable desde internet. GitHub Actions sigue contra la URL
+  publica como red de seguridad degradada.
+- [ ] Documentar el cambio a mano en `~/Desktop/hepha` (`PLAN.md`,
+  `architecture.md`, `network.md`): Hepha no esta en git.
+- [ ] padelstats detras, con el mismo patron y el puerto 3004. Su repo ya
+  tiene el idioma en la URL por rewrites, sin middleware, y su propio
+  `src/lib/cdn-cache.ts`, asi que la parte de cache se traduce casi 1:1.
+- [x] Contenedor verificado **en la Pi** contra la Supabase real (29-nov):
+  arranca en 1.878 ms, `healthy`, `/api/health` a 200 con 6.019 articulos,
+  `/`, `/en`, `/admin/login`, `/rss.xml` y `/rss.xml?lang=en` a 200, la
+  cabecera `CDN-Cache-Control` en su sitio y ninguna en `/api/articles`, y
+  `/en/n/<slug>` con `x-nextjs-cache: MISS` y luego `HIT` (ficheros
+  `.html`/`.rsc`/`.meta` en disco). Tiempos reales en la Pi con la cache de
+  datos caliente: home 250-350 ms, articulo ES 105-160 ms, articulo EN
+  (HIT de ISR) 16 ms.
+- [x] **Fallo encontrado al verificar y corregido: el build necesita la DB.**
+  `/sitemap.xml` es ruta ISR, asi que `next build` la **prerenderiza**, y eso
+  es lo que se sirve hasta que caduque su `revalidate` de 24 h. La primera
+  imagen se construyo sin `DATABASE_URL` y el resultado, medido en la Pi, fue
+  **1.705 B en vez de 2,8 MB**: las cuatro rutas estaticas y nada mas, un dia
+  entero diciendole a los rastreadores que el sitio tiene cuatro paginas. En
+  Vercel no pasaba porque su entorno de build si tenia la variable. Ahora
+  entra como **secreto de BuildKit** (`--mount=type=secret`), que no deja
+  rastro en ninguna capa ni en `docker history`, y el script la saca del
+  `.env` de la Pi si el shell no la trae. Sigue siendo `required=false` para
+  que CI (que no tiene DB) siga compilando.
+- [ ] **Medido al verificar: las paginas de articulo en ESPANOL no se sirven
+  de la cache ISR en self-host.** Con `localePrefix: "as-needed"` el espanol
+  vive en `/n/<slug>` y el middleware de next-intl lo reescribe a
+  `/es/n/<slug>`; la cache incremental de Next no sirve una ruta reescrita por
+  middleware (ni cabecera `x-nextjs-cache` ni nada escrito en
+  `.next/server/app/es/n/`). `/en/n/<slug>`, que va prefijado y no necesita
+  reescritura, si cachea. No es nuevo ni lo causa el contenedor: este plan ya
+  anotaba que el rewrite solo se servia de ISR **en Vercel** y que «el
+  problema solo existia en `next start`»; la migracion es lo que convierte
+  `next start` en produccion. Coste medido en el Mac con la cache de datos
+  caliente: 26-50 ms por render en ES frente a 6-10 ms del HIT en EN (la Pi es
+  varias veces mas lenta: volver a medir alli). Son minutos de CPU al mes, no
+  horas, y en una Pi sin cuota se asume. **El arreglo de verdad es la tarea ya
+  abierta** de sacar el enrutado por idioma a `rewrites`/`redirects` y quitar
+  el middleware (lo que hizo padelstats en HU-R28): estaba archivada como
+  optimizacion de CPU y ahora es tambien lo que hace cacheable la mitad
+  espanola del sitio. No vale ponerle TTL de borde fijo a
+  `/[locale]/n/[slug]`: sobrevivira a `revalidateArticlePage` y seguiria
+  sirviendo un articulo oculto o reclasificado.
+- [x] Medido tambien: el volumen de `/app/.next/cache` guarda la mitad de
+  DATOS de la cache incremental (`unstable_cache`/`fetch`, con clave por hash
+  de argumentos, independiente del build). Las paginas ISR renderizadas van a
+  `.next/server/app/**`, dentro del build, y no pueden ser un volumen sin
+  tapar el codigo compilado. O sea: un redeploy no vuelve a Supabase, pero si
+  vuelve a renderizar cada pagina de articulo una vez. Es lo que Next hace a
+  proposito (el HTML depende del build); no «arreglarlo» con un segundo
+  volumen.
+- [ ] Riesgo aceptado: la Pi es un punto unico de fallo en una conexion
+  domestica, y la red de seguridad de GitHub Actions apunta a la URL publica,
+  que ahora es el tunel — con la Pi caida tampoco responde. Todo el estado
+  esta en Supabase; una Pi nueva necesita el `.env`, las credenciales del
+  tunel y un `deploy`.
+- [x] El PR #88 (tercera ronda) se mergeo en `main` el 29-nov (`7c491ae`), sin
+  llegar a desplegarse: la cuenta estaba ya pausada. Su `revalidate` diario
+  del sitemap sigue en pie; su cabecera `Vercel-CDN-Cache-Control` es lo que
+  reescribe esta fase.
+
 ### Criterio de cierre Fase 9
 
 1. La home comunica el posicionamiento y ofrece Telegram y newsletter

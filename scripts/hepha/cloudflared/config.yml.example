@@ -1,0 +1,83 @@
+# Cloudflare Tunnel on Hepha — shared by every self-hosted site (phase 9.E).
+#
+# Copy to `~/services/cloudflared/config.yml` on the Pi (0600) and replace
+# <TUNNEL_UUID>. One tunnel, one `cloudflared`, one ingress rule per
+# hostname: that is the whole point of putting this file in the repo rather
+# than clicking a remotely-managed tunnel together in the dashboard — the
+# second site (padelstats) is three lines, not a second connector.
+#
+# Nothing here opens a port on the Movistar router. `cloudflared` dials OUT
+# to Cloudflare over QUIC and the sites listen on 127.0.0.1 only, so the Pi
+# has no inbound surface at all. That is also why `kernelia.dev` must have
+# its nameservers on Cloudflare: the DNS record for a tunnel is a CNAME to
+# `<TUNNEL_UUID>.cfargotunnel.com`, which resolves nowhere else.
+#
+# WHY A CONTAINER AND NOT `apt install cloudflared`
+# -------------------------------------------------
+# Cloudflare's apt repository has no `trixie` suite (checked 2026-11-29:
+# `https://pkg.cloudflare.com/cloudflared/dists/trixie/Release` is 404,
+# `bookworm` is 200) and Hepha runs Debian Trixie. Pointing sources.list at
+# `bookworm` would work but would be a lie in a file nobody re-reads. The
+# container sidesteps it, matches the `~/services/<name>/` convention the Pi
+# already uses for everything else, and watchtower keeps it current.
+# `network_mode: host` is what lets it reach the sites on 127.0.0.1.
+#
+# Setup, from the operator's own machine or an SSH session (the first command
+# opens a browser to pick the zone, so it needs the zone to be on Cloudflare
+# already):
+#
+#   mkdir -p ~/services/cloudflared
+#   docker run --rm -it -v ~/services/cloudflared:/home/nonroot/.cloudflared \
+#     cloudflare/cloudflared:latest tunnel login
+#   docker run --rm -it -v ~/services/cloudflared:/home/nonroot/.cloudflared \
+#     cloudflare/cloudflared:latest tunnel create hepha
+#   docker run --rm -it -v ~/services/cloudflared:/home/nonroot/.cloudflared \
+#     cloudflare/cloudflared:latest tunnel route dns hepha kernelia.dev
+#
+# `tunnel create` writes `<TUNNEL_UUID>.json` into that directory, next to
+# this config. Then copy this file there as `config.yml`, fill in the UUID,
+# and bring it up with the compose file in this same folder:
+#
+#   cd ~/services/cloudflared && docker compose up -d
+#   docker logs -f cloudflared          # look for "Registered tunnel connection"
+#
+# If you would rather have it as a systemd service, the arm64 `.deb` from
+# https://github.com/cloudflare/cloudflared/releases works on Trixie; then
+# the paths below become /etc/cloudflared/ and `cloudflared service install`
+# reads this file from there.
+
+tunnel: <TUNNEL_UUID>
+# Path as the CONTAINER sees it; the compose file mounts
+# `~/services/cloudflared` at `/etc/cloudflared`.
+credentials-file: /etc/cloudflared/<TUNNEL_UUID>.json
+
+# Metrics for Prometheus, which already scrapes this Pi. Loopback only.
+metrics: 127.0.0.1:20241
+
+originRequest:
+  # The origin is a container on the same host; if it has not answered in
+  # 30s it is not going to.
+  connectTimeout: 30s
+  # No TLS between cloudflared and the app: both are on 127.0.0.1 and the
+  # hop to Cloudflare is already encrypted. Nothing on the LAN can reach
+  # these ports (see the `ports:` binding in docker-compose.yml).
+  noTLSVerify: false
+
+ingress:
+  # ── kernelia ──────────────────────────────────────────────────────────
+  - hostname: kernelia.dev
+    service: http://127.0.0.1:3003
+  - hostname: www.kernelia.dev
+    service: http://127.0.0.1:3003
+
+  # ── padelstats (phase 9.E, second half — port reserved, not live yet) ─
+  # - hostname: padelstats.app
+  #   service: http://127.0.0.1:3004
+  # - hostname: www.padelstats.app
+  #   service: http://127.0.0.1:3004
+
+  # Required last rule. Anything that reaches the tunnel without matching a
+  # hostname above gets a 404 instead of being proxied somewhere unintended
+  # — the Pi also runs gitea, grafana, vaultwarden and pi-hole on other
+  # ports, and none of them belongs on the public internet.
+  - service: http_status:404
