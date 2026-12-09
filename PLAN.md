@@ -1475,6 +1475,43 @@ verificacion en `context-docs/self-hosting.md`.
   del sitemap sigue en pie; su cabecera `Vercel-CDN-Cache-Control` es lo que
   reescribe esta fase.
 
+### Sub-fase 9.F · Hosting en AWS Amplify · `in-progress` (2026-12-09)
+
+Quinta ronda. La Fase 9.E (Hepha + Cloudflare) quedo hecha en la rama
+`feat/self-host-on-hepha` pero sin desplegar: `kernelia.dev` seguia en `402`
+desde el 29-nov. El 30-nov AWS relanzo Amplify ("Gen 3") con un plan Basic
+permanente a 0 $, y el operador prefirio no cargar mas Cloudflare. Kernelia
+va sola: la cuota de Basic es de la cuenta de AWS, la misma trampa que
+Vercel, y padelstats consumia mas que Kernelia. Runbook en
+`context-docs/amplify-hosting.md`.
+
+- [x] Prueba en `preview` (eu-north-1, la unica region del proyecto AWS).
+  `amplify.jsonc` con pnpm 9.15.0 y `@aws-amplifygen3/adapter-nextjs` 1.1.0.
+- [x] Fallo del adaptador: hace `require()` de `server.js` en Next < 16.2 y
+  este paquete es `type: module` → `502` en todas las rutas. Parche en la
+  build: `scripts/amplify/fix-esm-entry.mjs`.
+- [x] Medido con CloudWatch (`AWS/AmplifyGen3`): ~22 ms de CPU por render
+  SSR, ~9 ms por paso de middleware; con el trafico de noviembre, ~1-1,5 h
+  de las 5 vCPU-h de Basic. Las paginas de noticia (ISR) se sirven de cache
+  en ES y EN, y `cache purge --tag article:<id>` las regenera.
+- [x] `production`: 23 variables copiadas del `.env` de Hepha, desplegado en
+  `kernelia.amplify.app`; `classify?limit=2` desde Hepha, 200 en 8 s.
+- [x] DNS: Vercel DNS bloquea cambios con la cuenta pausada. Zona movida a
+  DonDominio (registrador): A del apex a Amplify, `www`, validacion ACM,
+  los seis registros de correo; borrados el A de aparcamiento y el comodin
+  de DonDominio. Sin CAA (los de Vercel no permitian a Amazon).
+- [ ] `kernelia.dev` y `www.kernelia.dev` verificados en Amplify; `www`
+  como redireccion 301 al apex.
+- [ ] Crons de Hepha contra `kernelia.dev` en verde tras el cambio de DNS
+  (no necesitan cambios: ya usan la URL publica y el mismo `CRON_SECRET`).
+- [ ] Medir una semana en `plan/usage` y CloudWatch.
+- [ ] Riesgo: el proyecto AWS esta en el plan gratuito (120 USD de creditos,
+  acceso hasta el **2027-06-09**). Antes de esa fecha, pasarlo a plan de
+  pago (Amplify Basic sigue a 0 $) o volver al plan B de Hepha.
+- [ ] Riesgo: home, about y stats salen `private, no-store` y se renderizan
+  en cada visita; el borde ignora `CDN-Cache-Control`. El arreglo es la
+  tarea abierta de sacar el enrutado por idioma del middleware.
+
 ### Criterio de cierre Fase 9
 
 1. La home comunica el posicionamiento y ofrece Telegram y newsletter

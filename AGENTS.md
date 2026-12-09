@@ -36,23 +36,25 @@ Production: <https://kernelia.dev>
   operator's Raspberry Pi (`scripts/worker.ts`, scheduled by `scripts/hepha/`), not on
   Vercel. Cards are pre-rendered into the public Supabase Storage bucket `og-cards`.
 - **Cron:** the real clock is Hepha's crontab, which calls
-  `/api/cron/{classify,broadcast,digest}` over `http://127.0.0.1:3003` with
-  `CRON_SECRET`. GitHub Actions is the degraded safety net and hits
+  `https://kernelia.dev/api/cron/{classify,broadcast,digest}` with
+  `CRON_SECRET` (Amplify has no scheduler of its own). GitHub Actions is the degraded safety net and hits
   `/api/cron/{classify,broadcast,newsletter,cleanup}` on the public URL
   (`ingest` only on manual dispatch). The `schedule:` entries are a request, not a guarantee — GitHub
   deprioritises low-activity repos and served only ~13% of the classify ticks through
   Sep-2026. Each delivered run therefore LOOPS over its endpoint
   (`.github/scripts/cron-call.sh`) instead of making one call. Don't "simplify" that
   back to a single curl; read the header of `.github/workflows/cron.yml` first.
-- **Hosting:** **Hepha**, self-hosted (phase 9.E). The site runs as an arm64
-  container on the operator's Raspberry Pi 4 behind a Cloudflare Tunnel; the
-  edge cache and the bot rules live in Cloudflare. Vercel is gone: on
-  2026-11-29 it paused the whole Hobby account at 125% of its 4 included CPU
-  hours, the quota belonged to the account and was shared with padelstats,
-  and the operator chose not to pay for Pro. Deploy is manual
-  (`scripts/hepha/kernelia-site.sh deploy`), not a push to `main`. Runbook:
-  `context-docs/self-hosting.md`. Free-tier (or free, full stop) across the
-  board.
+- **Hosting:** **AWS Amplify Gen 3, Basic plan (0 $)** since phase 9.F
+  (2026-12-09), app `kernelia` in `eu-north-1`. The official Next adapter
+  builds it (`amplify.jsonc`), patched by `scripts/amplify/fix-esm-entry.mjs`
+  because this package is `type: module`. DNS is at DonDominio. Vercel is
+  gone: on 2026-11-29 it paused the whole Hobby account at 125% of its 4
+  included CPU hours, shared with padelstats. Amplify's 5 vCPU-hours are
+  per AWS account too, so padelstats must not move there. Deploy is manual
+  (`aws amplifygen3 deploy -e production`), not a push to `main`. Runbook:
+  `context-docs/amplify-hosting.md`. Phase 9.E (Hepha container behind
+  Cloudflare, `context-docs/self-hosting.md`) stays as the fallback.
+  Free-tier (or free, full stop) across the board.
 
 Full stack rationale and folder conventions in `context-docs/coding-principles.md`.
 
@@ -91,7 +93,7 @@ absorbed:
 - Product priorities → human operator + `PLAN.md`.
 - Setup / DX → `arch-agent` during its initial phase.
 - Visual design → `modern-ui-design` skill + shadcn/ui defaults.
-- Release → PR merge → Vercel auto-deploy.
+- Release → PR merge → manual `aws amplifygen3 deploy -e production`.
 
 ## 5. Standard workflow
 
@@ -109,7 +111,7 @@ backend-agent  ⟂  frontend-agent     ← parallel where possible
               ↓ APPROVE
             PR → main
               ↓
-         Vercel auto-deploy
+   aws amplifygen3 deploy -e production (manual)
 ```
 
 ## 6. File map
@@ -125,8 +127,9 @@ backend-agent  ⟂  frontend-agent     ← parallel where possible
 | `lib/ai/` | LLM client (provider-agnostic), prompts, Zod schemas, `classifyArticle`, `runClassify`. |
 | `lib/ingest/` | RSS parser, dedupe, normalisation. |
 | `lib/og/` | Social card (`card.tsx`, shared by `/api/og` and the Hepha worker), Supabase Storage client and the `og-cards` job. |
-| `lib/cdn-cache.ts` | Per-route edge TTLs (`CDN-Cache-Control`, the vendor-neutral header), applied from `headers()` in `next.config.ts`. Caches the dynamic public pages without any ISR write. Cloudflare also needs a Cache Rule to make HTML cacheable — see `context-docs/self-hosting.md`. |
-| `Dockerfile`, `docker-compose.yml` | The production container (phase 9.E): `output: "standalone"` on `node:22-alpine`, arm64, ISR cache on a named volume. |
+| `lib/cdn-cache.ts` | Per-route edge TTLs (`CDN-Cache-Control`, the vendor-neutral header), applied from `headers()` in `next.config.ts`. Caches the dynamic public pages without any ISR write. Cloudflare also needs a Cache Rule to make HTML cacheable — see `context-docs/self-hosting.md`. The Amplify edge ignores this header (it reads `Cache-Control` only). |
+| `amplify.jsonc`, `.amplifyignore`, `scripts/amplify/` | AWS Amplify build (phase 9.F): pnpm install, the official Next adapter, and `fix-esm-entry.mjs`, which makes the adapter load the ESM `server.js`. Runbook: `context-docs/amplify-hosting.md`. |
+| `Dockerfile`, `docker-compose.yml` | The fallback container (phase 9.E; production is Amplify since 9.F): `output: "standalone"` on `node:22-alpine`, arm64, ISR cache on a named volume. |
 | `scripts/hepha/kernelia-site.sh` | Deploy the site to Hepha from the operator's Mac: build / push / up / status / logs / rollback. |
 | `scripts/hepha/cloudflared/` | Cloudflare Tunnel config template, shared by every self-hosted site on the Pi. |
 | `scripts/hepha/cloudflare/apply-rules.ts` | Pushes the Cloudflare cache and WAF rules, deriving the cached paths from `cdnCacheRules()` and the blocked bots from `BLOCKED_BOTS` so the lists cannot drift. Idempotent. |
@@ -138,7 +141,7 @@ backend-agent  ⟂  frontend-agent     ← parallel where possible
 | `db/` | Drizzle schema, migrations, queries. `db/queries/*` is the only DB surface. |
 | `db/queries/` | All SQL-touching code. UI imports from here, never from `db/index.ts`. |
 | `messages/` | `es.json`, `en.json` — every UI string of the public site. |
-| `context-docs/` | Canonical rules (this is the source of truth, not the README). `self-hosting.md` is the runbook for Hepha + Cloudflare. |
+| `context-docs/` | Canonical rules (this is the source of truth, not the README). `amplify-hosting.md` is the production runbook; `self-hosting.md` covers the Hepha + Cloudflare fallback. |
 | `.agents/` | Full agent contracts (verbose, human-oriented). |
 | `.opencode/agent/` | opencode-native subagent definitions (thin shims that point back to `.agents/`). |
 | `.agents/skills/` | Reusable skill modules referenced by agent frontmatter. |

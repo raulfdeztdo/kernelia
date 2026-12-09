@@ -1,5 +1,10 @@
 # Self-hosting Kernelia on Hepha (phase 9.E)
 
+> **Status (2026-12-09): fallback, not production.** Since phase 9.F the
+> site is served by AWS Amplify (`amplify-hosting.md`), and the DNS of
+> `kernelia.dev` moved to DonDominio, not to Cloudflare. Everything below
+> still builds and runs; use it if Amplify has to be abandoned.
+
 Canonical runbook for the move off Vercel. It covers the container, the
 Cloudflare edge that replaces Vercel's CDN and Firewall, the crons, and how
 to verify and roll back. Read it before touching `Dockerfile`,

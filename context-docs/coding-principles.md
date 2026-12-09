@@ -7,9 +7,10 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
 - Modo: `greenfield`.
 - Tipo: aplicacion web publica, sin auth, agregador de noticias IA con clasificacion automatica.
 - Restricciones:
-  - Coste objetivo: 0 EUR. Desde la Fase 9.E el sitio se autoaloja en
-    Hepha (Raspberry Pi del operador) detras de Cloudflare Tunnel;
-    Supabase Free y Groq free siguen igual. Vercel queda fuera.
+  - Coste objetivo: 0 EUR. Desde la Fase 9.F el sitio se sirve en AWS
+    Amplify Gen 3, plan Basic (0 $), solo Kernelia: la cuota es de la cuenta
+    de AWS. Supabase Free y Groq free siguen igual. Vercel queda fuera; el
+    autoalojamiento en Hepha (Fase 9.E) queda como plan B.
   - Bilingue ES/EN desde el dia 1.
   - SEO-friendly (RSC + metadata por locale).
 
@@ -139,11 +140,16 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
   pauso la cuenta Hobby entera al 125 % de sus 4 h de CPU activa. La cuota
   era DE LA CUENTA y la compartia padelstats, asi que los dos sitios
   devolvieron `402` y no se despausaban hasta el 28-dic sin pagar Pro. El
-  operador decidio no pagarlo: el sitio se autoaloja en Hepha desde la
-  Fase 9.E (runbook en `context-docs/self-hosting.md`). Kernelia tiene ~5
-  visitas humanas al dia; casi todo su trafico es de bots, y ahora el
-  ancho de banda que gastan sale de la subida domestica del operador, no
-  de la cuota de una CDN. Las reglas de abajo importan mas, no menos.
+  operador decidio no pagarlo. Desde la Fase 9.F el sitio va en AWS
+  Amplify, plan Basic (runbook en `context-docs/amplify-hosting.md`), que
+  tiene el mismo modo de fallo: 5 vCPU-h de CPU activa al mes POR CUENTA,
+  builds incluidas, y al agotarse se pausa hasta el mes siguiente. Medido:
+  ~22 ms por render SSR y ~9 ms por paso de middleware, ~1-1,5 h al mes.
+  Kernelia tiene ~5 visitas humanas al dia y casi todo su trafico es de
+  bots, asi que las reglas de abajo siguen valiendo. El borde de Amplify
+  solo lee `Cache-Control` (no `CDN-Cache-Control`) y solo trae las reglas
+  WAF gestionadas de AWS: las reglas propias de bots de abajo son las de
+  Cloudflare/Vercel y hoy no aplican.
   - Las tarjetas OG renderizadas (`/api/og`) solo existen para noticias de
     ≤ `OG_CARD_MAX_AGE_DAYS`; el resto usa `public/og/default-<locale>.png`.
   - Los bots SEO y scrapers sin retorno se listan en `lib/robots.ts`
@@ -230,16 +236,19 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
   - `pnpm test`
   - `pnpm build`
 - CI: GitHub Actions sobre cada PR (lint + typecheck + test + build).
-- Deploy: **manual, a Hepha** (Fase 9.E). `scripts/hepha/kernelia-site.sh
-  deploy` construye la imagen arm64 en el Mac del operador, la pasa por SSH
-  y hace `docker compose up -d` en la Pi. No hay auto-deploy de `main` ni
-  previews por PR: un merge no publica nada por si solo. Pasos, rollback y
-  verificacion en `context-docs/self-hosting.md`.
-- Cron: el reloj es Hepha. `~/scripts/kernelia-cron.sh` llama a `/api/cron/*`
-  con `CRON_SECRET` por `http://127.0.0.1:3003` (classify, broadcast,
+- Deploy: **manual, a AWS Amplify** (Fase 9.F). `aws amplifygen3 deploy -e
+  production` desde el Mac del operador sube el arbol de trabajo y construye
+  en AWS con `amplify.jsonc` (adaptador oficial de Next + parche
+  `scripts/amplify/fix-esm-entry.mjs`). No hay auto-deploy de `main`:
+  desplegar desde `main` limpio tras el merge. `preview` es el entorno de
+  pruebas y comparte la DB de produccion. Variables, dominio, uso y rollback
+  en `context-docs/amplify-hosting.md`. El contenedor de Hepha (Fase 9.E,
+  `context-docs/self-hosting.md`) es el plan B.
+- Cron: el reloj es Hepha. `~/scripts/kernelia-cron.sh` llama a
+  `https://kernelia.dev/api/cron/*` con `CRON_SECRET` (classify, broadcast,
   digest), y el worker de Hepha ejecuta `ingest` y `og-cards` contra la DB.
-  GitHub Actions (`cron.yml`) sigue siendo la red de seguridad, contra la
-  URL publica.
+  Amplify no tiene planificador. GitHub Actions (`cron.yml`) sigue siendo la
+  red de seguridad, contra la misma URL publica. Limite de funcion: 60 s.
 - Release: tag `vX.Y.Z` cuando se promueva una version notable (ver `PLAN.md`).
 
 ## 10. Regla de calidad
