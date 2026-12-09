@@ -5,7 +5,7 @@
   "name": "kernelia",
   "deploy": {
     "install": "npx --yes pnpm@9.15.0 install --frozen-lockfile",
-    "build": "npx @aws-amplifygen3/adapter-nextjs build",
+    "build": "npx @aws-amplifygen3/adapter-nextjs build && node scripts/amplify/fix-esm-entry.mjs",
     "output_directory": ".amplify",
   },
 }
