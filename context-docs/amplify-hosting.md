@@ -89,6 +89,14 @@ never in `amplify.jsonc`; they take effect on the next deploy. Every
   production env), secrets as `--secret`. Left out on purpose:
   `DATABASE_URL_DIRECT` (scripts only), `SUPABASE_SERVICE_ROLE` and
   `NEXT_PUBLIC_SUPABASE_ANON_KEY` (unused by the app).
+- `GH_DISPATCH_TOKEN` (secret) was missing from the Hepha `.env` and Vercel
+  keeps it as a *sensitive* value that cannot be read back, so it did not
+  make the move. Without it the "Lanzar manualmente" buttons in
+  `/admin/cron` fail. It is a GitHub token allowed to run `cron.yml`: a
+  fine-grained token on `raulfdeztdo/kernelia` with **Actions: read and
+  write**, or a classic one with the `workflow` scope. Set it with
+  `aws amplifygen3 var set GH_DISPATCH_TOKEN --secret -e production`
+  (hidden prompt) and redeploy.
 - `preview`: shares the production database, so it carries only
   `DATABASE_URL`, `NEXT_PUBLIC_*`, its own `SESSION_SECRET` and
   `VERCEL_ENV=preview`, which makes `/api/pulse` drop preview visits. No

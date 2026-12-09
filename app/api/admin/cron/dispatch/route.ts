@@ -27,7 +27,8 @@ const bodySchema = z.object({
  * - 400 `{ error: 'invalid_body' }`.
  * - 401 / 403 — no/invalid admin session.
  * - 500 `{ error: 'config', missingEnv }` — `GH_DISPATCH_TOKEN` or
- *   `GITHUB_REPO_SLUG` not set in Vercel. The UI surfaces this so the
+ *   `GITHUB_REPO_SLUG` not set in the hosting environment (AWS Amplify,
+ *   `aws amplifygen3 var set ... -e production`). The UI surfaces this so the
  *   operator knows what to add without touching logs.
  * - 502 `{ error: 'github', status, message }` — GitHub answered with a
  *   non-204. Usually a stale token, scope missing, or `workflow_dispatch`
