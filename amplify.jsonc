@@ -1,0 +1,11 @@
+// AWS Amplify (Gen 3) build settings. SPIKE: phase 9.E alternative, see PR.
+// pnpm is pinned through npx because the build image is not documented to
+// ship corepack; the version matches package.json#packageManager.
+{
+  "name": "kernelia",
+  "deploy": {
+    "install": "npx --yes pnpm@9.15.0 install --frozen-lockfile",
+    "build": "npx @aws-amplifygen3/adapter-nextjs build",
+    "output_directory": ".amplify",
+  },
+}
