@@ -1500,10 +1500,12 @@ Vercel, y padelstats consumia mas que Kernelia. Runbook en
   DonDominio (registrador): A del apex a Amplify, `www`, validacion ACM,
   los seis registros de correo; borrados el A de aparcamiento y el comodin
   de DonDominio. Sin CAA (los de Vercel no permitian a Amazon).
-- [ ] `kernelia.dev` y `www.kernelia.dev` verificados en Amplify; `www`
-  como redireccion 301 al apex.
-- [ ] Crons de Hepha contra `kernelia.dev` en verde tras el cambio de DNS
-  (no necesitan cambios: ya usan la URL publica y el mismo `CRON_SECRET`).
+- [x] `kernelia.dev` y `www.kernelia.dev` activos en Amplify el 2026-12-09
+  (certificado de Amazon hasta jun-2027); `www` redirige con 301 al apex.
+- [x] Crons de Hepha contra `kernelia.dev` sin cambios (ya usaban la URL
+  publica y el mismo `CRON_SECRET`): `classify` 200 a las 13:06 UTC. El
+  `broadcast` de las 13:05 dio 404 mientras el dominio se activaba; los
+  endpoints responden 401 sin token. Confirmar el de las 14:05.
 - [ ] Medir una semana en `plan/usage` y CloudWatch.
 - [ ] Riesgo: el proyecto AWS esta en el plan gratuito (120 USD de creditos,
   acceso hasta el **2027-06-09**). Antes de esa fecha, pasarlo a plan de
