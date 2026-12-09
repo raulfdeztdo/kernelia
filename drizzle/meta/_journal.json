@@ -113,6 +113,13 @@
       "when": 1790365156765,
       "tag": "0015_telegram_digest",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796832608035,
+      "tag": "0016_deactivate_venturebeat",
+      "breakpoints": true
     }
   ]
 }
