@@ -40,7 +40,11 @@ export const seedSources: ReadonlyArray<Omit<NewSource, "id" | "createdAt">> = [
     url: "https://venturebeat.com/category/ai/",
     rssUrl: "https://venturebeat.com/category/ai/feed/",
     language: "en",
-    active: true,
+    // Off since Dec-2026 (migration 0016): the site sits behind Vercel's
+    // bot challenge (`x-vercel-mitigated: challenge`, HTTP 429) and no RSS
+    // reader gets through; last article ingested 2026-08-27. Kept so the
+    // authoritative seed doesn't delete the row and its 15 articles.
+    active: false,
   },
   {
     name: "Hugging Face Blog",

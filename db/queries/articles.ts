@@ -151,6 +151,17 @@ export interface PendingArticle {
  * Trade-off: a freshly-ingested article from a quiet source can leapfrog
  * older pending articles from a noisy source. That's intentional — better
  * for the feed to look alive than to drain strictly FIFO.
+ *
+ * Newest first, within each source and across ranks (Dec-2026). With an
+ * empty queue the order is moot: classify has ~2x the daily intake. It
+ * only matters after an outage, and there oldest-first was the worst
+ * choice: after the 10-day Vercel pause the queue head sat at 30-Nov, so
+ * for days every article classify finished was already older than the
+ * broadcast lookback (5d), the Telegram digest window (24h) and, soon,
+ * the newsletter week. The channels stayed silent while 116 articles
+ * from the last 5 days waited behind it. Newest first publishes the
+ * fresh news at once and drains the old tail on idle ticks, where it
+ * still reaches the public archive.
  */
 export async function listPendingArticles(limit: number): Promise<PendingArticle[]> {
   const ranked = db.$with("pending_ranked").as(
@@ -170,11 +181,11 @@ export async function listPendingArticles(limit: number): Promise<PendingArticle
         sourceName: sources.name,
         sourceLanguage: sql<Article["language"]>`${sources.language}`.as("source_language"),
         ingestedAt: articles.ingestedAt,
-        // Rank 1 = oldest pending in its source. Tie-break on id so the
+        // Rank 1 = newest pending in its source. Tie-break on id so the
         // order is fully deterministic between calls.
         rn: sql<number>`row_number() over (
           partition by ${articles.sourceId}
-          order by ${articles.ingestedAt} asc, ${articles.id} asc
+          order by ${articles.ingestedAt} desc, ${articles.id} desc
         )`.as("rn"),
       })
       .from(articles)
@@ -195,7 +206,7 @@ export async function listPendingArticles(limit: number): Promise<PendingArticle
       sourceLanguage: ranked.sourceLanguage,
     })
     .from(ranked)
-    .orderBy(asc(ranked.rn), asc(ranked.ingestedAt))
+    .orderBy(asc(ranked.rn), desc(ranked.ingestedAt))
     .limit(limit);
   return rows;
 }
