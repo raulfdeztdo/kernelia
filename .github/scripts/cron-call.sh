@@ -46,7 +46,7 @@ INTERVAL_SECONDS="${INTERVAL_SECONDS:-180}"
 : "${CRON_SECRET:?CRON_SECRET secret is empty/unset in repo settings}"
 
 # Trim leading/trailing whitespace (incl. the trailing \n that commonly
-# sneaks in via copy-paste from Vercel) and a trailing slash.
+# sneaks in via copy-paste from a hosting dashboard) and a trailing slash.
 BASE_URL="${BASE_URL#"${BASE_URL%%[![:space:]]*}"}"
 BASE_URL="${BASE_URL%"${BASE_URL##*[![:space:]]}"}"
 BASE_URL="${BASE_URL%/}"
@@ -57,22 +57,42 @@ fi
 
 url="${BASE_URL}${PATH_SEGMENT}${QUERY}"
 failures=0
+body_file="$(mktemp)"
+trap 'rm -f "${body_file}"' EXIT
 
 for ((i = 1; i <= ITERATIONS; i++)); do
   echo "::group::${PATH_SEGMENT} — call ${i}/${ITERATIONS}"
-  # No --retry and no --fail-with-body: every handler enforces its own
-  # wall-clock budget and returns 200 with a summary rather than 5xx.
-  # A retry would just burn provider tokens. We also refuse to abort
-  # the whole loop on one bad call — a transient 5xx at call 3 must not
-  # cost us the remaining 14 calls, which are the entire point of
-  # looping. Failures are tallied and reported at the end instead.
-  if ! curl --silent --show-error \
+  # A call counts as failed when curl itself fails (DNS, TLS, timeout)
+  # OR the server answers anything but 2xx. curl exits 0 on a 401, 402,
+  # 404 or 500, so checking only its exit code left the run green while
+  # every call bounced: through the Vercel pause (Nov-Dec 2026) the
+  # workflow stayed green on 402 DEPLOYMENT_PAUSED for ten days. The
+  # handlers only answer 401 (bad CRON_SECRET) and 500 (unhandled
+  # error) outside 2xx; a "nothing to do" tick is still a 200. curl
+  # does not follow redirects, so a KERNELIA_PROD_URL that redirects
+  # (http->https, apex->www) also fails: the handler never ran.
+  #
+  # No --retry: every handler enforces its own wall-clock budget and a
+  # retry would just burn provider tokens. We also refuse to abort the
+  # whole loop on one bad call: a transient 5xx at call 3 must not cost
+  # us the remaining calls, which are the entire point of looping.
+  # Failures are tallied and reported at the end instead.
+  status=""
+  if meta="$(curl --silent --show-error \
     --max-time 90 \
-    --write-out "\nHTTP %{http_code} in %{time_total}s\n" \
+    --output "${body_file}" \
+    --write-out "%{http_code} %{time_total}" \
     --header "Authorization: Bearer ${CRON_SECRET}" \
-    "${url}"; then
+    "${url}")"; then
+    status="${meta%% *}"
+    # Cap the echo: a 404 renders a whole Next.js HTML page.
+    head -c 2000 "${body_file}"
+    echo
+    echo "HTTP ${status} in ${meta#* }s"
+  fi
+  if [[ ! "${status}" =~ ^2[0-9][0-9]$ ]]; then
     failures=$((failures + 1))
-    echo "::warning::call ${i}/${ITERATIONS} to ${PATH_SEGMENT} failed"
+    echo "::warning::call ${i}/${ITERATIONS} to ${PATH_SEGMENT} failed (HTTP ${status:-none})"
   fi
   echo "::endgroup::"
 
