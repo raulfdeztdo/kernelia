@@ -50,8 +50,10 @@ Production: <https://kernelia.dev>
   because this package is `type: module`. DNS is at DonDominio. Vercel is
   gone: on 2026-11-29 it paused the whole Hobby account at 125% of its 4
   included CPU hours, shared with padelstats. Amplify's 5 vCPU-hours are
-  per AWS account too, so padelstats must not move there. Deploy is manual
-  (`aws amplifygen3 deploy -e production`), not a push to `main`. Runbook:
+  per AWS account too, so padelstats must not move there. The app is
+  connected to GitHub: a push to `main` deploys production, any other branch
+  or PR deploys the `preview` environment (which shares the production
+  database). Runbook:
   `context-docs/amplify-hosting.md`. Phase 9.E (Hepha container behind
   Cloudflare, `context-docs/self-hosting.md`) stays as the fallback.
   Free-tier (or free, full stop) across the board.
@@ -93,7 +95,7 @@ absorbed:
 - Product priorities → human operator + `PLAN.md`.
 - Setup / DX → `arch-agent` during its initial phase.
 - Visual design → `modern-ui-design` skill + shadcn/ui defaults.
-- Release → PR merge → manual `aws amplifygen3 deploy -e production`.
+- Release → PR merge → Amplify auto-deploy of `main`.
 
 ## 5. Standard workflow
 
@@ -111,7 +113,7 @@ backend-agent  ⟂  frontend-agent     ← parallel where possible
               ↓ APPROVE
             PR → main
               ↓
-   aws amplifygen3 deploy -e production (manual)
+       Amplify auto-deploy
 ```
 
 ## 6. File map

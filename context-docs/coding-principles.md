@@ -66,8 +66,11 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
 ## 3. Stack principal
 
 - Lenguaje: **TypeScript** estricto (`"strict": true`, `noUncheckedIndexedAccess: true`).
-- Runtime: Node 22 LTS. En produccion, `node:22-alpine` dentro de un
-  contenedor arm64 (`Dockerfile`, `output: "standalone"`).
+- Runtime: Node 22 LTS en local y CI. En produccion (AWS Amplify, Fase
+  9.F) la build y las funciones corren en Node 24, empaquetadas por
+  `@aws-amplifygen3/adapter-nextjs` a partir de `output: "standalone"`. El
+  plan B de Hepha usa `node:22-alpine` en un contenedor arm64
+  (`Dockerfile`).
 - Framework: **Next.js 15** App Router.
 - Package manager: **pnpm**.
 - Build: Next.js builtin. Lint: ESLint (config Next) + Prettier.
@@ -203,11 +206,16 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
     publico `og-cards` de Supabase Storage. Solo el worker escribe en el,
     con `SUPABASE_SERVICE_ROLE`.
   - Antes de abrir una ruta publica indexable, estimar su coste: URLs ×
-    peticiones al mes × (CPU por render + bytes servidos). En la Pi el
-    limite ya no es una factura sino 8 GB de RAM compartidos con ~20
-    contenedores y una subida domestica.
-  - **Un solo proceso.** La cache incremental de Next va a disco local y
-    eso basta porque hay un contenedor. Si algun dia hay dos replicas hace
+    peticiones al mes × (CPU por render + bytes servidos). En Amplify el
+    limite son las 5 vCPU-h de CPU activa al mes de la cuenta; en el plan B
+    de Hepha, 8 GB de RAM compartidos con ~20 contenedores y una subida
+    domestica.
+  - En Amplify la cache incremental (ISR y datos) la gestiona la
+    plataforma a traves del adaptador (OpenNext), compartida entre
+    instancias, y se purga por tag (`aws amplifygen3 cache purge --tag`).
+    Los dos puntos siguientes describen solo el plan B de Hepha.
+  - **Un solo proceso (Hepha).** La cache incremental de Next va a disco
+    local y eso basta porque hay un contenedor. Si algun dia hay dos replicas hace
     falta un `cacheHandler` compartido: sin el, cada replica tendria su
     propia cache y una purga por tag solo alcanzaria a una.
   - La cache incremental son **dos arboles** (verificado en Next 15.5.18):
@@ -236,12 +244,11 @@ Refleja el proyecto real. Si una decision cambia en codigo, este documento se ac
   - `pnpm test`
   - `pnpm build`
 - CI: GitHub Actions sobre cada PR (lint + typecheck + test + build).
-- Deploy: **manual, a AWS Amplify** (Fase 9.F). `aws amplifygen3 deploy -e
-  production` desde el Mac del operador sube el arbol de trabajo y construye
-  en AWS con `amplify.jsonc` (adaptador oficial de Next + parche
-  `scripts/amplify/fix-esm-entry.mjs`). No hay auto-deploy de `main`:
-  desplegar desde `main` limpio tras el merge. `preview` es el entorno de
-  pruebas y comparte la DB de produccion. Variables, dominio, uso y rollback
+- Deploy: **AWS Amplify, conectado a GitHub** (Fase 9.F). Un push a `main`
+  despliega `production`; cualquier otra rama y cada PR despliegan
+  `preview`, que comparte la DB de produccion. La build es `amplify.jsonc`
+  (adaptador oficial de Next + parche `scripts/amplify/fix-esm-entry.mjs`).
+  `aws amplifygen3 deploy` sube el arbol local, para pruebas a `preview`. Variables, dominio, uso y rollback
   en `context-docs/amplify-hosting.md`. El contenedor de Hepha (Fase 9.E,
   `context-docs/self-hosting.md`) es el plan B.
 - Cron: el reloj es Hepha. `~/scripts/kernelia-cron.sh` llama a

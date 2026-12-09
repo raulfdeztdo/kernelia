@@ -1409,7 +1409,10 @@ verificacion en `context-docs/self-hosting.md`.
   (65532) y no podia leer un `config.yml` ni unas credenciales 0600; esos dos
   ficheros tienen que seguir en 0600 porque esta Pi hospeda runners de GitHub
   Actions que ejecutan codigo de workflows.
-- [ ] `KERNELIA_URL=http://127.0.0.1:3003` en `~/scripts/kernelia-cron.env`.
+- [x] ~~`KERNELIA_URL=http://127.0.0.1:3003` en `~/scripts/kernelia-cron.env`.~~
+  **Superada por la Fase 9.F:** el sitio esta en Amplify y en 3003 no escucha
+  nadie; el cron sigue contra `https://kernelia.dev`. Volver a esta tarea
+  solo si se activa el plan B.
   Los crons del reloj (classify, broadcast, digest) entran por loopback: no
   salen de la Pi, no los puede frenar una regla WAF y `/api/cron/*` no
   necesita ser alcanzable desde internet. GitHub Actions sigue contra la URL
@@ -1506,6 +1509,8 @@ Vercel, y padelstats consumia mas que Kernelia. Runbook en
   publica y el mismo `CRON_SECRET`): `classify` 200 a las 13:06 UTC. El
   `broadcast` de las 13:05 dio 404 mientras el dominio se activaba; los
   endpoints responden 401 sin token. Confirmar el de las 14:05.
+- [x] App conectada a GitHub por el operador (2026-12-09): `main` despliega
+  `production` con auto-promote; el resto de ramas y los PR, `preview`.
 - [ ] Medir una semana en `plan/usage` y CloudWatch.
 - [ ] Riesgo: el proyecto AWS esta en el plan gratuito (120 USD de creditos,
   acceso hasta el **2027-06-09**). Antes de esa fecha, pasarlo a plan de

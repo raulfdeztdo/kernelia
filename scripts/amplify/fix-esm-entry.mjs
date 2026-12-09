@@ -1,34 +1,38 @@
-// SPIKE (Amplify hosting). @aws-amplifygen3/adapter-nextjs 1.1.0 takes the
-// OpenNext path on Next < 16.2 and hardcodes `moduleSystem: "cjs"` in the
-// compute entrypoint, so it `require()`s the standalone `server.js`. This
-// package is `"type": "module"`, so Next emits `server.js` as ESM and every
-// cold start dies with "require() of ES Module ... not supported" (HTTP 502).
-// Switch the entrypoint to `import()`. Fails loudly if the adapter changes
-// shape, so an upgrade cannot silently skip the patch.
+// Phase 9.F (AWS Amplify hosting, context-docs/amplify-hosting.md §3).
+// @aws-amplifygen3/adapter-nextjs 1.1.0 takes the OpenNext path on
+// Next < 16.2 and hardcodes `moduleSystem: "cjs"` in the server function's
+// entrypoint, so it `require()`s the standalone `server.js`. This package is
+// `"type": "module"`, so Next emits `server.js` as ESM and every cold start
+// died with "require() of ES Module ... not supported" (HTTP 502).
+// Switch that entrypoint to `import()`. Idempotent: an entrypoint already on
+// "esm" passes. Anything else (file missing, other entry, other shape) exits
+// 1, so an adapter upgrade cannot silently skip or break the patch. The
+// middleware function needs nothing: it already loads `server.mjs` as ESM.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const files = [
-  ".amplify/compute/default/proxy-entrypoint.mjs",
-  ".amplify/compute/middleware/proxy-entrypoint.mjs",
-];
+const FILE = ".amplify/compute/default/proxy-entrypoint.mjs";
 
-let patched = 0;
-for (const file of files) {
-  let src;
-  try {
-    src = readFileSync(file, "utf8");
-  } catch {
-    continue;
-  }
-  if (!src.includes('moduleSystem: "cjs"')) continue;
-  const entry = src.match(/serverEntry: "([^"]+)"/)?.[1];
-  if (entry !== "./server.js") continue;
-  writeFileSync(file, src.replace('moduleSystem: "cjs"', 'moduleSystem: "esm"'));
-  console.log(`[fix-esm-entry] ${file}: moduleSystem cjs -> esm`);
-  patched++;
+function fail(reason) {
+  console.error(`[fix-esm-entry] ${FILE}: ${reason}; check the adapter output`);
+  process.exit(1);
 }
 
-if (patched === 0) {
-  console.error("[fix-esm-entry] no entrypoint matched; check the adapter output");
-  process.exit(1);
+let src;
+try {
+  src = readFileSync(FILE, "utf8");
+} catch {
+  fail("not found");
+}
+
+if (src.match(/serverEntry: "([^"]+)"/)?.[1] !== "./server.js") {
+  fail('serverEntry is not "./server.js"');
+}
+
+if (src.includes('moduleSystem: "esm"')) {
+  console.log(`[fix-esm-entry] ${FILE}: already esm`);
+} else if (src.includes('moduleSystem: "cjs"')) {
+  writeFileSync(FILE, src.replace('moduleSystem: "cjs"', 'moduleSystem: "esm"'));
+  console.log(`[fix-esm-entry] ${FILE}: moduleSystem cjs -> esm`);
+} else {
+  fail("no moduleSystem field");
 }

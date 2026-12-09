@@ -132,8 +132,13 @@ aws amplifygen3 cache purge --tag article:<shortId> -e production
 aws amplifygen3 domain list
 ```
 
-- Deploy is manual from the operator's Mac (the CLI uploads the working
-  tree), not a push to `main`. Deploy from a clean, merged `main`.
+- The app is connected to `github.com/raulfdeztdo/kernelia`: a push to
+  `main` builds and auto-promotes `production`; any other branch and every
+  PR build `preview`. `aws amplifygen3 deploy` uploads the local working
+  tree and is for trying things on `preview`; production comes from `main`.
+- The app-level build command (`app edit --build-command`) carries the same
+  patch as `amplify.jsonc`, so a build of a tree without `scripts/amplify/`
+  fails instead of shipping a 502.
 - Usage: `https://console.aws.amazon.com/amplifygen3/plan/usage`. Per-route
   detail: CloudWatch namespace `AWS/AmplifyGen3`, `ComputeCpuTime` and
   `ComputeInvocations` by `ComputeType` (`SSR`, `Middleware`).

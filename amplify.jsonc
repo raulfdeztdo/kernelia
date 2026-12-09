@@ -1,4 +1,5 @@
-// AWS Amplify (Gen 3) build settings. SPIKE: phase 9.E alternative, see PR.
+// AWS Amplify (Gen 3) build settings, phase 9.F. Runbook:
+// context-docs/amplify-hosting.md.
 // pnpm is pinned through npx because the build image is not documented to
 // ship corepack; the version matches package.json#packageManager.
 {

@@ -21,6 +21,11 @@
  * vendor in its name, which is the whole point after being locked out by
  * one.
  *
+ * Phase 9.F moved the site to AWS Amplify, whose edge reads only
+ * `Cache-Control`: there this header is inert and the dynamic pages render
+ * on every request (see `context-docs/amplify-hosting.md` §7). It stays for
+ * the Hepha + Cloudflare fallback.
+ *
  * Cloudflare needs one more thing that a header cannot express: HTML is not
  * cache-eligible by default, so a Cache Rule has to mark these paths
  * cacheable with Edge TTL set to "respect origin". Those rules, the bot
