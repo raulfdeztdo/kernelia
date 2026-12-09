@@ -1,0 +1,3 @@
+# Operator notes that are not in git; keep them out of Amplify uploads.
+BRIEF-*.md
+informe-*.md

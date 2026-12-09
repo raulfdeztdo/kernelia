@@ -6,8 +6,15 @@ const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  // Phase 9.D: the public dynamic pages are cached in Vercel's CDN, which
-  // costs no ISR writes. TTL per route and the reasoning in `lib/cdn-cache.ts`.
+  // Phase 9.E: the app is self-hosted on Hepha, so the build has to trace
+  // its own server. `standalone` emits `.next/standalone/server.js` plus
+  // only the `node_modules` the server actually imports, which is what the
+  // `runner` stage of the `Dockerfile` copies. It does NOT copy `public/`
+  // or `.next/static`; the Dockerfile does that by hand.
+  output: "standalone",
+  // Phase 9.D/9.E: the public dynamic pages are cached at the edge, which
+  // costs no ISR writes. TTL per route and the reasoning in
+  // `lib/cdn-cache.ts`.
   async headers() {
     return cdnCacheHeaders();
   },

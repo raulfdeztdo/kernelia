@@ -32,7 +32,7 @@ Maxima prioridad. Si una instruccion entra en conflicto con este fichero, el age
 - Prohibido commitear directamente a `main`.
 - Una rama canonica por feature; PR obligatoria a `main`.
 - `code-review-agent` da APPROVE antes del merge.
-- Vercel auto-deploy a produccion al mergear `main`. Previews por PR.
+- AWS Amplify despliega a produccion al mergear `main` (Fase 9.F, `context-docs/amplify-hosting.md`). Cualquier otra rama y cada PR despliegan al entorno `preview`, que comparte la DB de produccion.
 
 ## 6. Seguridad y secretos
 

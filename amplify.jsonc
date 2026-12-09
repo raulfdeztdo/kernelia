@@ -1,0 +1,12 @@
+// AWS Amplify (Gen 3) build settings, phase 9.F. Runbook:
+// context-docs/amplify-hosting.md.
+// pnpm is pinned through npx because the build image is not documented to
+// ship corepack; the version matches package.json#packageManager.
+{
+  "name": "kernelia",
+  "deploy": {
+    "install": "npx --yes pnpm@9.15.0 install --frozen-lockfile",
+    "build": "npx @aws-amplifygen3/adapter-nextjs build && node scripts/amplify/fix-esm-entry.mjs",
+    "output_directory": ".amplify",
+  },
+}

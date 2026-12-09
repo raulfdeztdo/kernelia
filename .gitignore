@@ -26,6 +26,7 @@ build/
 coverage/
 .turbo/
 .vercel/
+.amplify/
 
 # Env
 .env
