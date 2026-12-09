@@ -126,7 +126,7 @@ Ingest and og-cards stay on the Hepha worker.
 
 ```bash
 aws amplifygen3 deploy                    # preview (default)
-aws amplifygen3 deploy -e production      # production: operator's explicit yes
+aws amplifygen3 deploy -e production      # EMERGENCY ONLY, operator's yes: ships the local tree, unreviewed
 aws amplifygen3 logs get -e production --since 1h
 aws amplifygen3 cache purge --tag article:<shortId> -e production
 aws amplifygen3 domain list
@@ -139,6 +139,10 @@ aws amplifygen3 domain list
 - The app-level build command (`app edit --build-command`) carries the same
   patch as `amplify.jsonc`, so a build of a tree without `scripts/amplify/`
   fails instead of shipping a 502.
+- The repository is public and `preview` holds the production
+  `DATABASE_URL`: never enable fork-PR deploys
+  (`--deploy-on-fork-pull-request`) nor run `deployment authorize` on a
+  fork's commit without reading its diff first.
 - Usage: `https://console.aws.amazon.com/amplifygen3/plan/usage`. Per-route
   detail: CloudWatch namespace `AWS/AmplifyGen3`, `ComputeCpuTime` and
   `ComputeInvocations` by `ComputeType` (`SSR`, `Middleware`).
