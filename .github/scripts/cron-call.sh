@@ -46,7 +46,7 @@ INTERVAL_SECONDS="${INTERVAL_SECONDS:-180}"
 : "${CRON_SECRET:?CRON_SECRET secret is empty/unset in repo settings}"
 
 # Trim leading/trailing whitespace (incl. the trailing \n that commonly
-# sneaks in via copy-paste from Vercel) and a trailing slash.
+# sneaks in via copy-paste from a hosting dashboard) and a trailing slash.
 BASE_URL="${BASE_URL#"${BASE_URL%%[![:space:]]*}"}"
 BASE_URL="${BASE_URL%"${BASE_URL##*[![:space:]]}"}"
 BASE_URL="${BASE_URL%/}"
@@ -68,7 +68,9 @@ for ((i = 1; i <= ITERATIONS; i++)); do
   # every call bounced: through the Vercel pause (Nov-Dec 2026) the
   # workflow stayed green on 402 DEPLOYMENT_PAUSED for ten days. The
   # handlers only answer 401 (bad CRON_SECRET) and 500 (unhandled
-  # error) outside 2xx; a "nothing to do" tick is still a 200.
+  # error) outside 2xx; a "nothing to do" tick is still a 200. curl
+  # does not follow redirects, so a KERNELIA_PROD_URL that redirects
+  # (http->https, apex->www) also fails: the handler never ran.
   #
   # No --retry: every handler enforces its own wall-clock budget and a
   # retry would just burn provider tokens. We also refuse to abort the
