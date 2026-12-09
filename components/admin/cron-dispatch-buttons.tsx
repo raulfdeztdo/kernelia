@@ -46,7 +46,7 @@ export function CronDispatchButtons() {
       // Map common error shapes to a human-readable message.
       let message = "Error desconocido";
       if (body?.error === "config" && body.missingEnv) {
-        message = `Falta configurar la variable ${body.missingEnv} en Vercel`;
+        message = `Falta la variable ${body.missingEnv} en el servidor (AWS Amplify, entorno production)`;
       } else if (body?.error === "github" && body.message) {
         message = `GitHub: ${body.message}`;
       } else if (body?.error === "unauthorized") {
