@@ -161,7 +161,9 @@ export interface PendingArticle {
  * the newsletter week. The channels stayed silent while 116 articles
  * from the last 5 days waited behind it. Newest first publishes the
  * fresh news at once and drains the old tail on idle ticks, where it
- * still reaches the public archive.
+ * still reaches the public archive. Side effect inside a backlog: the
+ * near-duplicate check in `runClassify` is first-come, so the newest
+ * report of a story now wins and earlier ones become `dup_of` it.
  */
 export async function listPendingArticles(limit: number): Promise<PendingArticle[]> {
   const ranked = db.$with("pending_ranked").as(
