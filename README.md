@@ -4,6 +4,7 @@
 [![Issues][issues-shield]][issues-url]
 [![License][license-shield]][license-url]
 [![Release][release-shield]][release-url]
+[![Website][website-shield]][website-url]
 
 <!-- PROJECT LOGO -->
 <br />
@@ -33,7 +34,7 @@
     <img src="https://img.shields.io/badge/Supabase-3FCF8E?style=flat&logo=supabase&logoColor=white" alt="Supabase" />
     <img src="https://img.shields.io/badge/Drizzle-C5F74F?style=flat&logo=drizzle&logoColor=black" alt="Drizzle ORM" />
     <img src="https://img.shields.io/badge/Groq-F55036?style=flat&logo=groq&logoColor=white" alt="Groq" />
-    <img src="https://img.shields.io/badge/Vercel-000000?style=flat&logo=vercel&logoColor=white" alt="Vercel" />
+    <img src="https://img.shields.io/badge/AWS_Amplify-FF9900?style=flat" alt="AWS Amplify" />
     <img src="https://img.shields.io/badge/pnpm-F69220?style=flat&logo=pnpm&logoColor=white" alt="pnpm" />
   </p>
 </div>
@@ -64,7 +65,7 @@ Cada día salen decenas de novedades sobre Inteligencia Artificial repartidas po
 - **Auto-mantenido** — Un cron ingesta nuevas publicaciones cada 3h, el agente IA las clasifica en tandas continuas y el broadcaster las distribuye a redes sociales —1 artículo por plataforma y hora, en horario español— sin intervención humana.
 - **Bilingüe** — Interfaz nativa en español e inglés. Títulos y resúmenes generados en ambos idiomas por el agente.
 - **Newsletter semanal** — Digest opcional cada domingo con los artículos más relevantes de la semana.
-- **Coste cero** — Stack íntegramente en planes gratuitos (Vercel + Supabase + Groq + Resend).
+- **Coste cero** — Stack íntegramente en planes gratuitos (AWS Amplify + Supabase + Groq + Resend), con los procesos periódicos en un servidor propio.
 
 ## Stack
 
@@ -81,8 +82,9 @@ Cada día salen decenas de novedades sobre Inteligencia Artificial repartidas po
 | Validación | Zod |
 | Email | Resend |
 | Broadcaster | Mastodon · Bluesky · Telegram |
-| Hosting | Vercel (Hobby) |
-| Cron | GitHub Actions |
+| Hosting | AWS Amplify Gen 3 (plan Basic), despliegue automático desde `main` |
+| Cron y worker | Servidor propio (Raspberry Pi) + GitHub Actions como respaldo |
+| DNS | DonDominio |
 | Tests | Vitest + Playwright |
 
 ## Funcionalidades
@@ -106,9 +108,9 @@ Cada día salen decenas de novedades sobre Inteligencia Artificial repartidas po
 ## Cómo funciona
 
 ```
-  GitHub Actions (cada 3h)          GitHub Actions (cada 30min)
+  Worker propio (cada 3h)           Cron propio (cada 30min)
          │                                    │
-         │ GET /api/cron/ingest               │ GET /api/cron/classify
+         │ ingest (directo a la DB)           │ GET /api/cron/classify
          ▼                                    ▼
   ┌─────────────────┐             ┌─────────────────────┐
   │  Fuentes RSS    │──── feeds ─▶│  Ingest              │
@@ -142,14 +144,14 @@ Cada día salen decenas de novedades sobre Inteligencia Artificial repartidas po
                                              │
                                              ▼
                                   ┌──────────────────────┐
-                                  │  Next.js (App Router) │
+                                  │  Next.js en Amplify   │
                                   │  - RSC + i18n         │
                                   │  - filtros + búsqueda │
                                   │  - RSS + sitemap      │
                                   └──────────────────────┘
 ```
 
-El frontend solo lee. La ingesta, clasificación y distribución viven en endpoints protegidos que GitHub Actions invoca periódicamente. Toda la lógica de dominio está en `lib/ingest/`, `lib/ai/` y `lib/broadcast/`, separada de la capa de UI.
+El frontend solo lee y se sirve desde AWS Amplify, que despliega solo al mergear en `main`. La clasificación y la distribución viven en endpoints protegidos que invoca el cron de un servidor propio (con GitHub Actions como respaldo); la ingesta y las imágenes sociales corren en un worker de ese mismo servidor. Toda la lógica de dominio está en `lib/ingest/`, `lib/ai/` y `lib/broadcast/`, separada de la capa de UI.
 
 ## Estado del proyecto
 
@@ -166,6 +168,7 @@ El plan de ejecución vivo está en [`PLAN.md`](./PLAN.md).
 | 6 — Release v0.1.0 a producción | ✅ done |
 | 7 — Backoffice admin (auth + panel) | ✅ done |
 | 8 — Distribución y propagación | ⏳ in progress |
+| 9 — Visibilidad, hosting y analítica | ⏳ in progress |
 
 ## Licencia
 
@@ -196,3 +199,5 @@ Repositorio: [https://github.com/raulfdeztdo/kernelia](https://github.com/raulfd
 [license-url]: https://github.com/raulfdeztdo/kernelia/blob/main/LICENSE
 [release-shield]: https://img.shields.io/github/v/release/raulfdeztdo/kernelia?style=for-the-badge&color=purple&_=v010
 [release-url]: https://github.com/raulfdeztdo/kernelia/releases/latest
+[website-shield]: https://img.shields.io/website?url=https%3A%2F%2Fkernelia.dev&style=for-the-badge&label=kernelia.dev
+[website-url]: https://kernelia.dev
